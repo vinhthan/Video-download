@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Tải video</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef2f7;--fg:#14213d;--box:#fff;--line:#b8c4d6;--act:#1b5cff}
+@media(prefers-color-scheme:dark){:root{--bg:#101a30;--fg:#e8edf7;--box:#1a2745;--line:#3a4a70;--act:#5b8cff}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 "Be Vietnam Pro",system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:2rem 1rem}h1{font-size:2rem;margin:0 0 1rem}
+input,button{box-sizing:border-box;width:100%;font:inherit;padding:.8rem;margin-top:.6rem;border-radius:8px;border:1px solid var(--line);background:var(--box);color:var(--fg)}
+button{cursor:pointer}.main{background:var(--act);border-color:var(--act);color:#fff;font-weight:600}
+button:disabled{opacity:.5}img{width:100%;border-radius:8px;margin-top:1rem}
+#list{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}progress{width:100%;margin-top:1rem;accent-color:var(--act)}
+</style></head><body><main>
+<h1>Tải video</h1>
+<input id="url" type="url" placeholder="Dán link video vào đây">
+<input id="pw" type="password" placeholder="Mật khẩu (nếu có)">
+<button class="main" id="go">Lấy video</button>
+<p id="msg" role="status"></p>
+<section id="result" hidden><img id="thumb" alt=""><h3 id="title"></h3><div id="list"></div></section>
+<progress id="bar" max="100" hidden></progress>
+<p><small>Chỉ tải video của bạn hoặc video được phép tải.</small></p>
+</main><script>
+const $=id=>document.getElementById(id);let url='';
+try{$('pw').value=localStorage.pw||''}catch{}
+async function api(path,body){
+  const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json','X-Password':encodeURIComponent($('pw').value)},body:JSON.stringify(body)}:{});
+  const d=await r.json().catch(()=>({error:'Server không phản hồi, thử lại sau'}));
+  if(!r.ok)throw Error(d.error||'Có lỗi xảy ra');return d}
+const busy=v=>document.querySelectorAll('button').forEach(b=>b.disabled=v);
+$('go').onclick=async()=>{
+  url=$('url').value.trim();if(!url)return $('msg').textContent='Bạn chưa dán link';
+  try{localStorage.pw=$('pw').value}catch{}
+  busy(true);$('result').hidden=true;$('msg').textContent='Đang đọc video…';
+  try{const d=await api('/api/info',{url});
+    $('title').textContent=d.title;$('thumb').src=d.thumbnail||'';$('thumb').hidden=!d.thumbnail;
+    $('list').replaceChildren(...[['best','Tốt nhất'],...d.heights.map(h=>[h,h+'p']),['mp3','MP3']].map(([q,t])=>{
+      const b=document.createElement('button');b.textContent=t;b.onclick=()=>get(q);return b}));
+    $('result').hidden=false;$('msg').textContent='Chọn chất lượng để tải'}
+  catch(e){$('msg').textContent=e.message}busy(false)};
+$('url').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
+async function get(quality){
+  busy(true);$('bar').hidden=false;$('bar').value=0;
+  try{const {id}=await api('/api/download',{url,quality:String(quality)});
+    for(;;){await new Promise(r=>setTimeout(r,1000));
+      const s=await api('/api/status/'+id);
+      if(s.status==='error')throw Error(s.error);
+      if(s.status==='done')break;
+      $('bar').value=s.percent;$('msg').textContent=s.status==='processing'?'Đang ghép file…':s.status==='queued'?'Đang chờ…':'Đang tải '+s.percent+'%'}
+    location.href='/api/file/'+id;$('msg').textContent='Xong, file đang được lưu về máy'}
+  catch(e){$('msg').textContent=e.message}$('bar').hidden=true;busy(false)}
+</script></body></html>
